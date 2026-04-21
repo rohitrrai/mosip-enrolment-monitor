@@ -1,0 +1,650 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>MOSIP Registration Tracker</title>
+  <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700;800&display=swap" rel="stylesheet"/>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.8.5/d3.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/topojson/3.0.2/topojson.min.js"></script>
+  <style>
+    :root {
+      --blue:   #1a51a3;
+      --sky:    #01a2fd;
+      --yellow: #fdc30d;
+      --orange: #f48020;
+      --red:    #d44145;
+      --green:  #048654;
+      --bg:     #f0f4f9;
+      --card:   #ffffff;
+      --border: #dde3ed;
+      --text:   #1e293b;
+      --muted:  #64748b;
+      --shadow: 0 1px 6px rgba(26,81,163,.09),0 4px 18px rgba(26,81,163,.06);
+    }
+    *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+    body{font-family:'Montserrat',sans-serif;background:var(--bg);color:var(--text);min-height:100vh}
+
+    /* MODAL */
+    .modal-overlay{position:fixed;inset:0;background:rgba(26,81,163,.55);display:flex;align-items:center;justify-content:center;z-index:900;backdrop-filter:blur(4px)}
+    .modal-overlay.hidden{display:none}
+    .modal{background:var(--card);border-radius:20px;padding:38px 42px;max-width:540px;width:92%;box-shadow:0 20px 60px rgba(26,81,163,.25)}
+    .modal-logo{display:flex;align-items:center;gap:12px;margin-bottom:22px}
+    .modal-logo-icon{width:46px;height:46px;background:var(--blue);border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:22px}
+    .modal h2{font-size:21px;font-weight:800;color:var(--blue);margin-bottom:5px}
+    .modal>p{font-size:13px;color:var(--muted);line-height:1.7;margin-bottom:20px}
+    .steps{display:flex;flex-direction:column;gap:10px;margin-bottom:24px}
+    .step{display:flex;gap:13px;align-items:flex-start;padding:12px 14px;border-radius:11px;background:#f0f4f9;border-left:4px solid var(--sky)}
+    .step-num{width:24px;height:24px;border-radius:50%;background:var(--blue);color:#fff;font-size:11px;font-weight:700;display:flex;align-items:center;justify-content:center;flex-shrink:0;margin-top:1px}
+    .step-text{font-size:12px;color:var(--text);line-height:1.6}
+    .step-text strong{color:var(--blue)}
+    .step-text code{background:#e0eaf8;color:var(--blue);padding:1px 6px;border-radius:4px;font-size:11px;font-family:monospace}
+    .modal-field{margin-bottom:12px}
+    .modal-field label{display:block;font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;margin-bottom:6px}
+    .modal-input{width:100%;padding:11px 14px;border-radius:10px;border:2px solid var(--border);font-family:'Montserrat',sans-serif;font-size:12.5px;color:var(--text);outline:none;transition:border-color .2s}
+    .modal-input:focus{border-color:var(--sky)}
+    .modal-actions{display:flex;gap:10px;margin-top:6px}
+    .btn-primary{flex:1;padding:11px 22px;background:var(--blue);color:#fff;border:none;border-radius:10px;font-family:'Montserrat',sans-serif;font-size:13px;font-weight:700;cursor:pointer;transition:background .18s}
+    .btn-primary:hover{background:#163e82}
+    .btn-secondary-sm{padding:11px 16px;background:var(--bg);color:var(--muted);border:2px solid var(--border);border-radius:10px;font-family:'Montserrat',sans-serif;font-size:12px;font-weight:600;cursor:pointer;transition:all .18s;white-space:nowrap}
+    .btn-secondary-sm:hover{border-color:var(--sky);color:var(--sky)}
+    .btn-link{display:block;text-align:center;margin-top:11px;font-size:12px;color:var(--muted);cursor:pointer;text-decoration:underline}
+    .btn-link:hover{color:var(--blue)}
+    .modal-error{font-size:12px;color:var(--red);margin-bottom:10px;padding:8px 12px;background:#fff5f5;border-radius:8px;border:1px solid #fecaca;display:none}
+
+    /* HEADER */
+    header{background:var(--blue);padding:0 36px;display:flex;align-items:center;justify-content:space-between;height:66px;box-shadow:0 2px 16px rgba(26,81,163,.4);position:sticky;top:0;z-index:100}
+    .header-left{display:flex;align-items:center;gap:13px}
+    .header-icon{width:38px;height:38px;background:rgba(255,255,255,.18);border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:19px}
+    .header-title h1{font-size:16px;font-weight:800;color:#fff;letter-spacing:-.2px}
+    .header-title p{font-size:11px;color:#93c5fd;margin-top:2px;font-weight:500}
+    .header-right{display:flex;align-items:center;gap:9px}
+    .badge-period{background:rgba(255,255,255,.15);color:#fff;padding:5px 13px;border-radius:20px;font-size:12px;font-weight:600;border:1px solid rgba(255,255,255,.25)}
+    .btn-refresh{display:flex;align-items:center;gap:6px;padding:7px 15px;border-radius:20px;background:var(--sky);color:#fff;border:none;font-family:'Montserrat',sans-serif;font-size:12px;font-weight:700;cursor:pointer;transition:background .18s}
+    .btn-refresh:hover{background:#0090e0}
+    .btn-refresh svg{width:13px;height:13px}
+    .btn-settings{width:33px;height:33px;border-radius:50%;background:rgba(255,255,255,.15);border:1px solid rgba(255,255,255,.25);color:#fff;cursor:pointer;display:flex;align-items:center;justify-content:center;font-size:15px;transition:background .18s}
+    .btn-settings:hover{background:rgba(255,255,255,.28)}
+    .btn-admin{display:flex;align-items:center;gap:5px;padding:6px 12px;border-radius:20px;background:rgba(255,255,255,.12);color:#fff;border:1px solid rgba(255,255,255,.25);font-family:'Montserrat',sans-serif;font-size:11px;font-weight:600;cursor:pointer;text-decoration:none;transition:background .18s}
+    .btn-admin:hover{background:rgba(255,255,255,.22)}
+
+    /* LOADING */
+    .loading-bar{height:3px;width:0;position:fixed;top:66px;left:0;right:0;z-index:99;background:var(--yellow)}
+    .loading-bar.active{animation:lbar 1.4s ease-in-out infinite}
+    @keyframes lbar{0%{width:0;margin-left:0}50%{width:70%;margin-left:15%}100%{width:0;margin-left:100%}}
+
+    /* LAYOUT */
+    .dashboard{padding:20px 36px 36px;max-width:1440px;margin:0 auto}
+
+    /* METRIC TABS */
+    .metric-tabs{display:flex;gap:8px;margin-bottom:18px;flex-wrap:wrap}
+    .metric-tab{display:flex;align-items:center;gap:7px;padding:9px 18px;border-radius:10px;background:var(--card);border:2px solid var(--border);font-family:'Montserrat',sans-serif;font-size:12.5px;font-weight:600;color:var(--muted);cursor:pointer;transition:all .18s;box-shadow:var(--shadow)}
+    .metric-tab:hover{border-color:var(--sky);color:var(--sky)}
+    .metric-tab.active{color:#fff;border-color:transparent}
+    .tab-dot{width:8px;height:8px;border-radius:50%;background:var(--muted);flex-shrink:0}
+    .metric-tab.active .tab-dot{background:rgba(255,255,255,.7)}
+
+    /* TOOLBAR */
+    .toolbar{display:flex;align-items:center;gap:8px;margin-bottom:16px;flex-wrap:wrap}
+    .toolbar-label{font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.07em;margin-right:4px}
+    #period-buttons{display:flex;gap:8px;flex-wrap:wrap}
+    .period-btn{padding:7px 15px;border-radius:8px;border:2px solid var(--border);background:var(--card);color:var(--muted);font-family:'Montserrat',sans-serif;font-size:12px;font-weight:600;cursor:pointer;transition:all .16s;box-shadow:var(--shadow)}
+    .period-btn:hover{border-color:var(--sky);color:var(--sky)}
+    .period-btn.active{background:var(--sky);border-color:var(--sky);color:#fff;box-shadow:0 4px 14px rgba(1,162,253,.3)}
+    .last-updated{margin-left:auto;font-size:11px;color:var(--muted);font-weight:500}
+
+    /* KPI */
+    .kpi-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:16px}
+    .kpi-card{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:18px 20px;box-shadow:var(--shadow);position:relative;overflow:hidden}
+    .kpi-card::after{content:'';position:absolute;bottom:0;left:0;right:0;height:4px}
+    .kpi-card[data-color="blue"]::after{background:var(--blue)}
+    .kpi-card[data-color="green"]::after{background:var(--green)}
+    .kpi-card[data-color="sky"]::after{background:var(--sky)}
+    .kpi-card[data-color="yellow"]::after{background:var(--orange)}
+    .kpi-label{font-size:10px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.07em;margin-bottom:7px}
+    .kpi-value{font-size:26px;font-weight:800;line-height:1;margin-bottom:5px}
+    .kpi-value.c-blue{color:var(--blue)}.kpi-value.c-green{color:var(--green)}.kpi-value.c-sky{color:var(--sky)}.kpi-value.c-orange{color:var(--orange)}
+    .kpi-sub{font-size:11px;color:var(--muted);font-weight:500}
+    .kpi-badge{display:inline-flex;align-items:center;padding:2px 8px;border-radius:12px;font-size:11px;font-weight:700;margin-top:5px}
+    .kpi-badge.up{background:#dcfce7;color:var(--green)}.kpi-badge.neut{background:#f1f5f9;color:var(--muted)}
+
+    /* MAIN GRID */
+    .main-grid{display:grid;grid-template-columns:1fr 308px;gap:14px;align-items:start}
+    .card{background:var(--card);border:1px solid var(--border);border-radius:16px;overflow:hidden;box-shadow:var(--shadow)}
+    .card-header{padding:13px 18px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between}
+    .card-header-left{font-size:13px;font-weight:700;color:var(--text);display:flex;align-items:center;gap:8px}
+    .card-icon{width:27px;height:27px;border-radius:7px;display:flex;align-items:center;justify-content:center;font-size:13px;background:#eff6ff}
+    .card-note{font-size:11px;color:var(--muted);font-weight:500}
+
+    /* MAP */
+    #world-map{display:block;width:100%;background:#e0f0fb}
+    .map-footer{padding:9px 18px;border-top:1px solid var(--border);display:flex;align-items:center;justify-content:space-between}
+    .legend{display:flex;align-items:center;gap:7px;font-size:11px;color:var(--muted);font-weight:500}
+    .legend-bar{width:80px;height:7px;border-radius:4px}
+
+    /* SIDE */
+    .side-panel{display:flex;flex-direction:column;gap:12px}
+    .country-list{padding:7px 10px}
+    .country-item{display:flex;align-items:center;gap:8px;padding:8px 7px;border-radius:9px;cursor:pointer;transition:background .14s}
+    .country-item:hover{background:#f0f4f9}
+    .ci-rank{font-size:11px;color:var(--muted);font-weight:600;width:16px;text-align:right;flex-shrink:0}
+    .ci-flag{font-size:19px;flex-shrink:0}
+    .ci-info{flex:1;min-width:0}
+    .ci-name{font-size:12px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    .ci-bar-bg{height:3px;background:#e2e8f0;border-radius:3px;margin-top:4px}
+    .ci-bar{height:3px;border-radius:3px;transition:width .5s}
+    .ci-val{font-size:12px;font-weight:700;white-space:nowrap}
+
+    /* SUMMARY */
+    .summary-body{padding:10px 16px 14px}
+    .summary-row{display:flex;justify-content:space-between;align-items:center;padding:7px 0;border-bottom:1px solid #f0f4f9;font-size:12px}
+    .summary-row:last-child{border-bottom:none}
+    .sr-label{color:var(--muted);font-weight:500}.sr-val{font-weight:700;color:var(--text)}
+    .source-chip{display:inline-flex;align-items:center;gap:5px;padding:3px 9px;border-radius:20px;background:#eff6ff;color:var(--blue);font-size:11px;font-weight:600;border:1px solid #bfdbfe}
+    .source-dot{width:6px;height:6px;border-radius:50%;background:var(--green);animation:pulse 2s infinite}
+    @keyframes pulse{0%,100%{opacity:1}50%{opacity:.4}}
+
+    /* TREND */
+    .trend-wrap{margin-top:14px}
+    #trend-chart{display:block;width:100%}
+
+    /* EMPTY STATE */
+    .empty-state{display:flex;flex-direction:column;align-items:center;justify-content:center;padding:56px 20px;color:var(--muted);text-align:center}
+    .empty-icon{font-size:44px;margin-bottom:14px}
+    .empty-state h3{font-size:14px;font-weight:700;color:var(--text);margin-bottom:7px}
+    .empty-state p{font-size:12.5px;line-height:1.7;max-width:290px}
+
+    /* TOOLTIP */
+    .tooltip{position:fixed;z-index:500;background:var(--blue);color:#fff;border-radius:11px;padding:11px 15px;font-family:'Montserrat',sans-serif;font-size:12px;pointer-events:none;display:none;min-width:165px;box-shadow:0 8px 28px rgba(26,81,163,.35)}
+    .tt-country{font-weight:800;font-size:13px;margin-bottom:5px}
+    .tt-row{display:flex;justify-content:space-between;gap:18px;opacity:.85}
+    .tt-val{font-weight:700;opacity:1;color:var(--yellow)}
+
+    /* ERROR */
+    .error-banner{background:#fff5f5;border:1px solid #fecaca;border-radius:11px;padding:12px 16px;margin-bottom:14px;font-size:12.5px;color:var(--red);font-weight:600;display:none;align-items:center;gap:9px}
+    .error-banner.show{display:flex}
+
+    @media(max-width:960px){.kpi-grid{grid-template-columns:repeat(2,1fr)}.main-grid{grid-template-columns:1fr}.dashboard{padding:14px}.header{padding:0 14px}}
+  </style>
+</head>
+<body>
+
+<!-- SETUP MODAL -->
+<div class="modal-overlay" id="setup-modal">
+  <div class="modal">
+    <div class="modal-logo">
+      <div class="modal-logo-icon">🌍</div>
+      <div>
+        <h2>MOSIP Tracker Setup</h2>
+        <p style="margin-bottom:0;font-size:12px">Connect your Supabase backend to power live data</p>
+      </div>
+    </div>
+    <p>Enter your Supabase project credentials to load live registration data.</p>
+    <div class="steps">
+      <div class="step"><div class="step-num">1</div><div class="step-text"><strong>Create your Supabase project</strong> at <code>supabase.com</code> and run <code>supabase_setup.sql</code> in the SQL editor.</div></div>
+      <div class="step"><div class="step-num">2</div><div class="step-text"><strong>Find your credentials</strong> in <strong>Project Settings → API</strong>. Copy the <strong>Project URL</strong> and <strong>anon / public</strong> key.</div></div>
+      <div class="step"><div class="step-num">3</div><div class="step-text"><strong>Enter data</strong> via the <strong>Admin Panel</strong> (<code>admin.html</code>), then refresh this dashboard.</div></div>
+    </div>
+    <div class="modal-error" id="modal-error"></div>
+    <div class="modal-field">
+      <label>Supabase Project URL</label>
+      <input class="modal-input" id="sb-url-input" type="url" placeholder="https://xxxxxxxxxxxx.supabase.co"/>
+    </div>
+    <div class="modal-field">
+      <label>Anon / Public Key</label>
+      <input class="modal-input" id="sb-key-input" type="text" placeholder="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9…"/>
+    </div>
+    <div class="modal-actions">
+      <button class="btn-primary" id="btn-connect">Connect</button>
+      <button class="btn-secondary-sm" id="btn-use-demo">Demo data</button>
+    </div>
+    <span class="btn-link" id="btn-change-later">I'll set this up later →</span>
+  </div>
+</div>
+
+<div class="loading-bar" id="loading-bar"></div>
+
+<!-- HEADER -->
+<header>
+  <div class="header-left">
+    <div class="header-icon">🌍</div>
+    <div class="header-title">
+      <h1>MOSIP Registration Tracker</h1>
+      <p id="header-subtitle">Live · Powered by Supabase</p>
+    </div>
+  </div>
+  <div class="header-right">
+    <div class="badge-period" id="header-period">—</div>
+    <button class="btn-refresh" id="btn-refresh">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M4 4v5h5M20 20v-5h-5"/><path d="M20 9A8 8 0 0 0 5.9 5.9M4 15a8 8 0 0 0 14.1 3.1"/></svg>
+      Refresh
+    </button>
+    <a class="btn-admin" href="admin.html" target="_blank">⚙️ Admin</a>
+    <button class="btn-settings" id="btn-settings" title="Change data source">🔌</button>
+  </div>
+</header>
+
+<!-- DASHBOARD -->
+<div class="dashboard">
+
+  <div class="error-banner" id="error-banner">⚠️ <span id="error-msg"></span></div>
+
+  <!-- METRIC TABS -->
+  <div class="metric-tabs" id="metric-tabs"></div>
+
+  <!-- TOOLBAR -->
+  <div class="toolbar">
+    <span class="toolbar-label">Period</span>
+    <div id="period-buttons"></div>
+    <div class="last-updated" id="last-updated"></div>
+  </div>
+
+  <!-- KPI CARDS -->
+  <div class="kpi-grid">
+    <div class="kpi-card" data-color="blue">
+      <div class="kpi-label">Total Registered</div>
+      <div class="kpi-value c-blue" id="kpi-total">—</div>
+      <div class="kpi-sub">Cumulative · All Countries</div>
+      <div class="kpi-badge neut" id="kpi-growth-badge">—</div>
+    </div>
+    <div class="kpi-card" data-color="sky">
+      <div class="kpi-label">Active Countries</div>
+      <div class="kpi-value c-sky" id="kpi-countries">—</div>
+      <div class="kpi-sub" id="kpi-countries-sub">Countries with data</div>
+    </div>
+    <div class="kpi-card" data-color="green">
+      <div class="kpi-label">Largest Country</div>
+      <div class="kpi-value c-green" id="kpi-largest" style="font-size:17px;padding-top:5px">—</div>
+      <div class="kpi-sub" id="kpi-largest-sub">—</div>
+    </div>
+    <div class="kpi-card" data-color="yellow">
+      <div class="kpi-label">Fastest Growing</div>
+      <div class="kpi-value c-orange" id="kpi-fastest" style="font-size:17px;padding-top:5px">—</div>
+      <div class="kpi-sub" id="kpi-fastest-sub">vs previous period</div>
+    </div>
+  </div>
+
+  <!-- MAIN GRID -->
+  <div class="main-grid">
+    <div class="card">
+      <div class="card-header">
+        <div class="card-header-left"><div class="card-icon">🗺️</div><span id="map-title">World Map — UIN Registrations</span></div>
+        <div class="card-note">Scroll to zoom · Hover for details</div>
+      </div>
+      <svg id="world-map"></svg>
+      <div class="map-footer">
+        <div class="legend"><span>Low</span><div class="legend-bar" id="legend-bar" style="background:linear-gradient(90deg,#bfdbfe,#1a51a3)"></div><span>High</span></div>
+        <div style="display:flex;align-items:center;gap:10px;font-size:11px;color:var(--muted);font-weight:500">
+          <span><span style="color:#bfdbfe">■</span> MOSIP · no data</span>
+          <span><span style="color:#e2e8f0">■</span> Non-MOSIP</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="side-panel">
+      <div class="card">
+        <div class="card-header"><div class="card-header-left"><div class="card-icon">📊</div>Country Rankings</div></div>
+        <div class="country-list" id="country-list"></div>
+      </div>
+      <div class="card">
+        <div class="card-header">
+          <div class="card-header-left"><div class="card-icon">📋</div>Period Summary</div>
+          <div class="source-chip"><div class="source-dot"></div><span id="source-label">Demo</span></div>
+        </div>
+        <div class="summary-body">
+          <div class="summary-row"><span class="sr-label">Period</span><span class="sr-val" id="sum-period">—</span></div>
+          <div class="summary-row"><span class="sr-label">Reporting</span><span class="sr-val" id="sum-reporting">—</span></div>
+          <div class="summary-row"><span class="sr-label">Grand Total</span><span class="sr-val" id="sum-total">—</span></div>
+          <div class="summary-row"><span class="sr-label">Period Growth</span><span class="sr-val" id="sum-growth">—</span></div>
+          <div class="summary-row"><span class="sr-label">Top Share</span><span class="sr-val" id="sum-top-share">—</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- TREND -->
+  <div class="card trend-wrap">
+    <div class="card-header">
+      <div class="card-header-left"><div class="card-icon">📈</div><span id="trend-title">Registration Trend</span></div>
+      <div class="card-note">All countries · All periods</div>
+    </div>
+    <div id="trend-container"></div>
+  </div>
+
+</div>
+
+<div class="tooltip" id="tooltip">
+  <div class="tt-country" id="tt-country"></div>
+  <div class="tt-row"><span id="tt-metric-label">Registered</span><span class="tt-val" id="tt-val">—</span></div>
+  <div class="tt-row"><span>Global Share</span><span class="tt-val" id="tt-share">—</span></div>
+</div>
+
+<script>
+const MOSIP={blue:'#1a51a3',sky:'#01a2fd',yellow:'#fdc30d',orange:'#f48020',red:'#d44145',green:'#048654'};
+const COLOR_PALETTE=[MOSIP.blue,MOSIP.green,MOSIP.orange,MOSIP.red,MOSIP.sky,MOSIP.yellow,'#7c3aed','#0891b2','#94a3b8'];
+const MAP_LOWS={'#1a51a3':'#bfdbfe','#048654':'#bbf7d0','#f48020':'#fed7aa','#d44145':'#fecaca','#01a2fd':'#bae6fd','#fdc30d':'#fef9c3','#7c3aed':'#ede9fe','#0891b2':'#cffafe','#94a3b8':'#f1f5f9'};
+
+// Dynamic lookups — populated from Supabase or demo data
+let FLAGS={};
+let ISO_MAP={};
+let CCOL={};
+let MCFG={};
+let MOSIP_ISOS=new Set();
+
+const DEMO={
+  periods:['Sept 2025','Nov 2025','Jan 2026','April 2026'],
+  countries:['Philippines','Morocco','Ethiopia','Uganda','Togo','Sao Tome and Principe','Tonga'],
+  categories:['UIN Registered','Physical Cards Generated','Cards Auth','Relying Parties'],
+  data:{
+    'UIN Registered':{
+      'Sept 2025':{Philippines:93700089,Morocco:26347802,Ethiopia:23834549,Uganda:12500000,Togo:1000000,'Sao Tome and Principe':0,Tonga:0},
+      'Nov 2025':{Philippines:94122289,Morocco:26347802,Ethiopia:28271276,Uganda:12500000,Togo:2500000,'Sao Tome and Principe':0,Tonga:0},
+      'Jan 2026':{Philippines:94122289,Morocco:26347802,Ethiopia:32473102,Uganda:28000000,Togo:3000000,'Sao Tome and Principe':0,Tonga:0},
+      'April 2026':{Philippines:94122289,Morocco:26347802,Ethiopia:40215122,Uganda:29000000,Togo:4000000,'Sao Tome and Principe':0,Tonga:0}
+    },
+    'Physical Cards Generated':{'Sept 2025':{},'Nov 2025':{},'Jan 2026':{},'April 2026':{}},
+    'Cards Auth':{'Sept 2025':{},'Nov 2025':{},'Jan 2026':{},'April 2026':{}},
+    'Relying Parties':{'Sept 2025':{},'Nov 2025':{},'Jan 2026':{},'April 2026':{}}
+  },
+  flagMap:{Philippines:'🇵🇭',Morocco:'🇲🇦',Ethiopia:'🇪🇹',Uganda:'🇺🇬',Togo:'🇹🇬','Sao Tome and Principe':'🇸🇹',Tonga:'🇹🇴'},
+  isoMap:{'608':'Philippines','504':'Morocco','231':'Ethiopia','800':'Uganda','768':'Togo','678':'Sao Tome and Principe','776':'Tonga'}
+};
+
+const S={
+  sbUrl:localStorage.getItem('mosip_sb_url')||'',
+  sbKey:localStorage.getItem('mosip_sb_key')||'',
+  isDemo:false,
+  periods:[],countries:[],categories:[],data:{},
+  metric:'',period:'',
+  worldGeo:null,mapSvg:null,mapG:null,pathGen:null,proj:null
+};
+
+function fmt(n){if(!n)return'—';if(n>=1e6)return(n/1e6).toFixed(2)+'M';if(n>=1e3)return(n/1e3).toFixed(1)+'K';return n.toLocaleString()}
+function fmtFull(n){return n>0?n.toLocaleString():'—'}
+function pTotal(m,p){return Object.values(S.data[m]?.[p]||{}).reduce((a,b)=>a+(b||0),0)}
+function pSorted(m,p){return Object.entries(S.data[m]?.[p]||{}).map(([c,v])=>({country:c,value:v||0})).sort((a,b)=>b.value-a.value)}
+function hasData(m,p){return pSorted(m,p).some(x=>x.value>0)}
+
+function setLoading(on){document.getElementById('loading-bar').className=on?'loading-bar active':'loading-bar'}
+function showError(msg){const b=document.getElementById('error-banner');document.getElementById('error-msg').textContent=msg;b.className='error-banner show';setTimeout(()=>b.className='error-banner',8000)}
+
+function buildDynamicMaps(countries, categories){
+  FLAGS={};ISO_MAP={};CCOL={};MCFG={};MOSIP_ISOS=new Set();
+  countries.forEach((c,i)=>{
+    FLAGS[c.name]=c.flag_emoji||'🌐';
+    if(c.iso_code){const iso=String(c.iso_code).padStart(3,'0');ISO_MAP[iso]=c.name;MOSIP_ISOS.add(iso)}
+    CCOL[c.name]=COLOR_PALETTE[i%COLOR_PALETTE.length];
+  });
+  categories.forEach(cat=>{
+    const col=cat.color||MOSIP.blue;
+    MCFG[cat.name]={color:col,mapLow:MAP_LOWS[col]||'#e0f2fe',mapHigh:col,icon:cat.icon||'📊'};
+  });
+}
+
+async function fetchFromSupabase(){
+  setLoading(true);
+  try{
+    // Fetch registration data with joins
+    const dataUrl=`${S.sbUrl}/rest/v1/registration_data?select=value,countries(name,flag_emoji,iso_code,display_order),categories(name,color,icon),periods(label,period_order)`;
+    const headers={'apikey':S.sbKey,'Authorization':'Bearer '+S.sbKey,'Content-Type':'application/json'};
+    const [dataRes,countriesRes,catsRes]=await Promise.all([
+      fetch(dataUrl,{headers}),
+      fetch(`${S.sbUrl}/rest/v1/countries?select=name,flag_emoji,iso_code,display_order&is_active=eq.true&order=display_order`,{headers}),
+      fetch(`${S.sbUrl}/rest/v1/categories?select=name,color,icon&is_active=eq.true&order=id`,{headers})
+    ]);
+    if(!dataRes.ok)throw new Error('HTTP '+dataRes.status+' — check your Supabase URL and API key');
+    const [rows,countriesRaw,catsRaw]=await Promise.all([dataRes.json(),countriesRes.json(),catsRes.json()]);
+
+    buildDynamicMaps(countriesRaw,catsRaw);
+
+    const data={},po={};
+    rows.forEach(r=>{
+      const m=r.categories?.name,p=r.periods?.label,c=r.countries?.name,v=r.value||0;
+      if(!m||!p||!c)return;
+      if(!data[m])data[m]={};
+      if(!data[m][p])data[m][p]={};
+      data[m][p][c]=v;
+      if(r.periods)po[p]=r.periods.period_order;
+    });
+
+    const periods=Object.keys(po).sort((a,b)=>po[a]-po[b]);
+    const countries=countriesRaw.map(c=>c.name);
+    const categories=catsRaw.map(c=>c.name);
+
+    // Ensure every country exists in every metric+period slot
+    categories.forEach(m=>{
+      periods.forEach(p=>{
+        if(!data[m])data[m]={};
+        if(!data[m][p])data[m][p]={};
+        countries.forEach(c=>{if(data[m][p][c]===undefined)data[m][p][c]=0});
+      });
+    });
+
+    Object.assign(S,{data,periods,countries,categories,isDemo:false});
+    document.getElementById('source-label').textContent='Supabase';
+    document.getElementById('header-subtitle').textContent='Live · Powered by Supabase';
+    document.getElementById('last-updated').textContent='↻ Updated '+new Date().toLocaleTimeString();
+    return true;
+  }catch(e){showError(e.message);return false}
+  finally{setLoading(false)}
+}
+
+function loadDemo(){
+  S.periods=DEMO.periods;S.countries=DEMO.countries;S.categories=DEMO.categories;
+  S.data=JSON.parse(JSON.stringify(DEMO.data));S.isDemo=true;
+  buildDynamicMaps(
+    DEMO.countries.map((name,i)=>({name,flag_emoji:DEMO.flagMap[name],iso_code:Object.keys(DEMO.isoMap).find(k=>DEMO.isoMap[k]===name),display_order:i+1})),
+    [{name:'UIN Registered',color:MOSIP.blue,icon:'🪪'},{name:'Physical Cards Generated',color:MOSIP.green,icon:'💳'},{name:'Cards Auth',color:MOSIP.orange,icon:'🔐'},{name:'Relying Parties',color:MOSIP.red,icon:'🏢'}]
+  );
+  document.getElementById('source-label').textContent='Demo';
+  document.getElementById('header-subtitle').textContent='Demo data — connect Supabase for live data';
+  document.getElementById('last-updated').textContent='Demo data';
+}
+
+function renderMetricTabs(){
+  const wrap=document.getElementById('metric-tabs');wrap.innerHTML='';
+  S.categories.forEach(name=>{
+    const cfg=MCFG[name]||{color:MOSIP.blue,icon:'📊'};
+    const b=document.createElement('button');
+    b.className='metric-tab'+(name===S.metric?' active':'');
+    b.dataset.metric=name;
+    b.innerHTML=`<div class="tab-dot" style="background:${name===S.metric?'rgba(255,255,255,.7)':cfg.color}"></div>${cfg.icon} ${name}`;
+    if(name===S.metric)b.style.background=cfg.color;
+    b.addEventListener('click',()=>{
+      S.metric=name;
+      document.querySelectorAll('.metric-tab').forEach(x=>{
+        x.classList.remove('active');x.style.background='';
+        x.querySelector('.tab-dot').style.background=MCFG[x.dataset.metric]?.color||MOSIP.blue;
+      });
+      b.classList.add('active');b.style.background=cfg.color;
+      b.querySelector('.tab-dot').style.background='rgba(255,255,255,.7)';
+      renderAll();
+    });
+    wrap.appendChild(b);
+  });
+}
+
+function renderPeriodBtns(){
+  const w=document.getElementById('period-buttons');w.innerHTML='';
+  S.periods.forEach(p=>{
+    const b=document.createElement('button');b.className='period-btn'+(p===S.period?' active':'');
+    b.textContent=p;b.onclick=()=>{S.period=p;renderAll()};w.appendChild(b);
+  });
+}
+
+function updateKPIs(){
+  const m=S.metric,p=S.period;
+  const tot=pTotal(m,p),sorted=pSorted(m,p),active=sorted.filter(x=>x.value>0).length;
+  const pidx=S.periods.indexOf(p);
+  document.getElementById('kpi-total').textContent=tot>0?fmt(tot):'—';
+  document.getElementById('kpi-countries').textContent=active;
+  document.getElementById('kpi-countries-sub').textContent='Out of '+S.countries.length+' MOSIP countries';
+  document.getElementById('header-period').textContent=p;
+  const top=sorted.find(x=>x.value>0);
+  document.getElementById('kpi-largest').textContent=top?(FLAGS[top.country]||'')+' '+top.country.split(' ')[0]:'—';
+  document.getElementById('kpi-largest-sub').textContent=top?fmt(top.value)+' registrations':'No data';
+  if(pidx>0){
+    const prev=S.periods[pidx-1],prevTot=pTotal(m,prev),diff=tot-prevTot,pct=prevTot>0?((diff/prevTot)*100).toFixed(1):0;
+    document.getElementById('kpi-growth-badge').textContent='▲ +'+fmt(diff)+' (+'+pct+'%)';
+    document.getElementById('kpi-growth-badge').className=diff>=0?'kpi-badge up':'kpi-badge neut';
+    const growths=S.countries.map(c=>({country:c,g:(S.data[m]?.[p]?.[c]||0)-(S.data[m]?.[prev]?.[c]||0)})).filter(x=>x.g>0).sort((a,b)=>b.g-a.g);
+    const fast=growths[0];
+    document.getElementById('kpi-fastest').textContent=fast?(FLAGS[fast.country]||'')+' '+fast.country.split(' ')[0]:'—';
+    document.getElementById('kpi-fastest-sub').textContent=fast?'+'+fmt(fast.g)+' vs '+prev:'No change';
+    document.getElementById('sum-growth').textContent=diff>0?'+'+fmt(diff)+' (+'+pct+'%)':'—';
+  }else{
+    document.getElementById('kpi-growth-badge').textContent='First period';document.getElementById('kpi-growth-badge').className='kpi-badge neut';
+    document.getElementById('kpi-fastest').textContent='—';document.getElementById('kpi-fastest-sub').textContent='First period';document.getElementById('sum-growth').textContent='—';
+  }
+  document.getElementById('sum-period').textContent=p;
+  document.getElementById('sum-reporting').textContent=active+' / '+S.countries.length;
+  document.getElementById('sum-total').textContent=tot>0?fmtFull(tot):'—';
+  document.getElementById('sum-top-share').textContent=top&&tot>0?top.country.split(' ')[0]+': '+((top.value/tot)*100).toFixed(1)+'%':'—';
+}
+
+function updateCountryList(){
+  const m=S.metric,p=S.period,sorted=pSorted(m,p),maxV=sorted[0]?.value||1;
+  const list=document.getElementById('country-list');list.innerHTML='';
+  if(!hasData(m,p)){list.innerHTML='<div class="empty-state"><div class="empty-icon">📭</div><h3>No data yet</h3><p>Add values via the Admin Panel and hit Refresh.</p></div>';return}
+  sorted.forEach(({country,value},i)=>{
+    const pct=maxV>0?Math.round((value/maxV)*100):0,color=CCOL[country]||MOSIP.blue;
+    const el=document.createElement('div');el.className='country-item';
+    el.innerHTML=`<span class="ci-rank">${i+1}</span><span class="ci-flag">${FLAGS[country]||'🌐'}</span><div class="ci-info"><div class="ci-name">${country}</div><div class="ci-bar-bg"><div class="ci-bar" style="width:${pct}%;background:${color}"></div></div></div><span class="ci-val" style="color:${color}">${value>0?fmt(value):'—'}</span>`;
+    list.appendChild(el);
+  });
+}
+
+function initMap(){
+  const con=document.getElementById('world-map').parentElement;
+  const W=con.clientWidth,H=Math.round(W*.50);
+  S.mapSvg=d3.select('#world-map').attr('viewBox',`0 0 ${W} ${H}`).attr('height',H);
+  S.mapSvg.append('rect').attr('width',W).attr('height',H).attr('fill','#dbeafe');
+  S.mapG=S.mapSvg.append('g');
+  S.proj=d3.geoMercator().scale(W/6.5).translate([W/2,H/1.55]);
+  S.pathGen=d3.geoPath().projection(S.proj);
+  S.mapSvg.call(d3.zoom().scaleExtent([1,8]).on('zoom',e=>S.mapG.attr('transform',e.transform)));
+}
+
+function renderMap(){
+  if(!S.worldGeo||!S.mapG)return;
+  const m=S.metric,p=S.period,d=S.data[m]?.[p]||{},mc=MCFG[m]||{color:MOSIP.blue,mapLow:'#bfdbfe',mapHigh:MOSIP.blue};
+  const maxV=Math.max(...Object.values(d).filter(v=>v>0),1);
+  const cScale=d3.scaleSequential().domain([0,maxV]).interpolator(d3.interpolate(mc.mapLow,mc.mapHigh));
+  const tot=pTotal(m,p);
+  document.getElementById('map-title').textContent='World Map — '+m;
+  document.getElementById('tt-metric-label').textContent=m;
+  document.getElementById('legend-bar').style.background=`linear-gradient(90deg,${mc.mapLow},${mc.mapHigh})`;
+  const tt=document.getElementById('tooltip');
+  const feats=topojson.feature(S.worldGeo,S.worldGeo.objects.countries).features;
+  S.mapG.selectAll('.cp').data(feats).join('path').attr('class','cp').attr('d',S.pathGen)
+    .attr('fill',f=>{const iso=String(f.id).padStart(3,'0');const cn=ISO_MAP[iso];return cn&&d[cn]>0?cScale(d[cn]):cn?mc.mapLow:'#e2e8f0'})
+    .attr('stroke',f=>MOSIP_ISOS.has(String(f.id).padStart(3,'0'))?mc.color:'#cbd5e1')
+    .attr('stroke-width',f=>MOSIP_ISOS.has(String(f.id).padStart(3,'0'))?1.2:.3)
+    .on('mousemove',(evt,f)=>{const iso=String(f.id).padStart(3,'0');const cn=ISO_MAP[iso];if(!cn){tt.style.display='none';return}
+      document.getElementById('tt-country').textContent=(FLAGS[cn]||'')+' '+cn;
+      document.getElementById('tt-val').textContent=d[cn]>0?fmtFull(d[cn]):'No data yet';
+      document.getElementById('tt-share').textContent=d[cn]>0&&tot>0?((d[cn]/tot)*100).toFixed(1)+'%':'—';
+      tt.style.display='block';tt.style.left=(evt.clientX+14)+'px';tt.style.top=(evt.clientY-56)+'px'})
+    .on('mouseleave',()=>{tt.style.display='none'});
+}
+
+function renderTrend(){
+  const m=S.metric,con=document.getElementById('trend-container');con.innerHTML='';
+  const hasAny=S.periods.some(p=>hasData(m,p));
+  if(!hasAny){
+    const icon=MCFG[m]?.icon||'📊';
+    con.innerHTML=`<div class="empty-state"><div class="empty-icon">${icon}</div><h3>No data for ${m}</h3><p>Add values via the Admin Panel for this metric, then click Refresh.</p></div>`;return
+  }
+  document.getElementById('trend-title').textContent=m+' Trend';
+  const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.id='trend-chart';con.appendChild(svg);
+  const W=con.clientWidth,H=260,MG={top:22,right:148,bottom:44,left:68},iW=W-MG.left-MG.right,iH=H-MG.top-MG.bottom;
+  const d3s=d3.select(svg).attr('viewBox',`0 0 ${W} ${H}`).attr('width','100%').attr('height',H);
+  const g=d3s.append('g').attr('transform',`translate(${MG.left},${MG.top})`);
+  const acs=S.countries.filter(c=>S.periods.some(p=>(S.data[m]?.[p]?.[c]||0)>0));
+  const td=acs.map(c=>({country:c,values:S.periods.map(p=>({period:p,value:S.data[m]?.[p]?.[c]||0}))}));
+  const x=d3.scalePoint().domain(S.periods).range([0,iW]).padding(.3);
+  const allV=td.flatMap(d=>d.values.map(v=>v.value));
+  const y=d3.scaleLinear().domain([0,Math.max(...allV)*1.12]).range([iH,0]);
+  const font="'Montserrat',sans-serif";
+  g.selectAll('.gl').data(y.ticks(5)).join('line').attr('class','gl').attr('x1',0).attr('x2',iW).attr('y1',d=>y(d)).attr('y2',d=>y(d)).attr('stroke','#e2e8f0').attr('stroke-dasharray','4,4');
+  g.append('g').attr('transform',`translate(0,${iH})`).call(d3.axisBottom(x)).call(ax=>{ax.select('.domain').attr('stroke','#e2e8f0');ax.selectAll('line').attr('stroke','#e2e8f0');ax.selectAll('text').attr('fill','#64748b').attr('font-size','11px').attr('font-family',font).attr('font-weight','600')});
+  g.append('g').call(d3.axisLeft(y).tickFormat(d=>fmt(d)).ticks(5)).call(ax=>{ax.select('.domain').attr('stroke','#e2e8f0');ax.selectAll('line').attr('stroke','#e2e8f0');ax.selectAll('text').attr('fill','#64748b').attr('font-size','11px').attr('font-family',font).attr('font-weight','600')});
+  d3s.append('text').attr('transform','rotate(-90)').attr('x',-(MG.top+iH/2)).attr('y',16).attr('text-anchor','middle').attr('fill','#94a3b8').attr('font-size','10px').attr('font-family',font).attr('font-weight','700').text(m+' (cumulative)');
+  const line=d3.line().x(d=>x(d.period)).y(d=>y(d.value)).curve(d3.curveMonotoneX);
+  td.forEach(tdd=>{
+    const col=CCOL[tdd.country]||MOSIP.blue;
+    g.append('path').datum(tdd.values).attr('fill',col).attr('opacity',.08).attr('d',d3.area().x(d=>x(d.period)).y0(iH).y1(d=>y(d.value)).curve(d3.curveMonotoneX));
+    g.append('path').datum(tdd.values).attr('fill','none').attr('stroke',col).attr('stroke-width',2.5).attr('d',line);
+    g.selectAll(null).data(tdd.values).join('circle').attr('cx',d=>x(d.period)).attr('cy',d=>y(d.value)).attr('r',5).attr('fill',col).attr('stroke','#fff').attr('stroke-width',2);
+  });
+  if(S.period&&x(S.period)!==undefined){
+    g.append('line').attr('x1',x(S.period)).attr('x2',x(S.period)).attr('y1',0).attr('y2',iH).attr('stroke',MOSIP.sky).attr('stroke-width',1.8).attr('stroke-dasharray','5,4').attr('opacity',.7);
+    g.append('text').attr('x',x(S.period)+4).attr('y',-5).attr('fill',MOSIP.sky).attr('font-size','10px').attr('font-family',font).attr('font-weight','700').text(S.period);
+  }
+  const leg=d3s.append('g').attr('transform',`translate(${MG.left+iW+10},${MG.top})`);
+  td.forEach((tdd,i)=>{const col=CCOL[tdd.country]||MOSIP.blue;leg.append('rect').attr('x',0).attr('y',i*21).attr('width',11).attr('height',11).attr('fill',col).attr('rx',3);leg.append('text').attr('x',15).attr('y',i*21+10).attr('fill','#64748b').attr('font-size','11px').attr('font-family',font).attr('font-weight','600').text(tdd.country.length>14?tdd.country.split(' ')[0]:tdd.country)});
+}
+
+function renderAll(){renderMetricTabs();renderPeriodBtns();updateKPIs();updateCountryList();renderMap();renderTrend()}
+
+// EVENTS
+document.getElementById('btn-connect').addEventListener('click',async()=>{
+  const url=document.getElementById('sb-url-input').value.trim();
+  const key=document.getElementById('sb-key-input').value.trim();
+  if(!url||!key){document.getElementById('modal-error').textContent='⚠️ Please enter both the Project URL and the API key.';document.getElementById('modal-error').style.display='block';return}
+  document.getElementById('modal-error').style.display='none';
+  const btn=document.getElementById('btn-connect');btn.textContent='Connecting…';btn.disabled=true;
+  S.sbUrl=url;S.sbKey=key;
+  const ok=await fetchFromSupabase();
+  btn.textContent='Connect';btn.disabled=false;
+  if(ok){
+    localStorage.setItem('mosip_sb_url',url);localStorage.setItem('mosip_sb_key',key);
+    S.metric=S.categories[0]||'';S.period=S.periods[S.periods.length-1]||'';
+    document.getElementById('setup-modal').classList.add('hidden');renderAll();
+  }else{
+    document.getElementById('modal-error').textContent='⚠️ Could not connect. Check your URL and API key and try again.';
+    document.getElementById('modal-error').style.display='block';
+  }
+});
+
+document.getElementById('btn-use-demo').addEventListener('click',()=>{
+  loadDemo();S.metric=S.categories[0];S.period=S.periods[S.periods.length-1];
+  document.getElementById('setup-modal').classList.add('hidden');renderAll();
+});
+
+document.getElementById('btn-change-later').addEventListener('click',()=>{
+  if(!S.isDemo&&!S.categories.length){loadDemo();S.metric=S.categories[0];S.period=S.periods[S.periods.length-1];renderAll()}
+  document.getElementById('setup-modal').classList.add('hidden');
+});
+
+document.getElementById('btn-settings').addEventListener('click',()=>{
+  document.getElementById('sb-url-input').value=S.sbUrl;
+  document.getElementById('sb-key-input').value=S.sbKey;
+  document.getElementById('modal-error').style.display='none';
+  document.getElementById('setup-modal').classList.remove('hidden');
+});
+
+document.getElementById('btn-refresh').addEventListener('click',async()=>{
+  if(S.isDemo){document.getElementById('setup-modal').classList.remove('hidden');return}
+  const ok=await fetchFromSupabase();
+  if(ok){S.period=S.periods.includes(S.period)?S.period:S.periods[S.periods.length-1];renderAll()}
+});
+
+async function init(){
+  initMap();
+  try{const r=await fetch('https://cdn.jsdelivr.net/npm/world-atlas@2/countries-110m.json');S.worldGeo=await r.json()}catch(e){console.warn('World atlas unavailable')}
+  if(S.sbUrl&&S.sbKey){
+    const ok=await fetchFromSupabase();
+    if(ok){
+      S.metric=S.categories[0]||'';S.period=S.periods[S.periods.length-1]||'';
+      document.getElementById('setup-modal').classList.add('hidden');renderAll();return;
+    }
+  }
+  // No valid config — show modal with demo running in background
+  document.getElementById('setup-modal').classList.remove('hidden');
+  loadDemo();S.metric=S.categories[0];S.period=S.periods[S.periods.length-1];renderAll();
+}
+init();
+</script>
+</body>
+</html>

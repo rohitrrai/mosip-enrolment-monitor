@@ -1,0 +1,809 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/><meta name="viewport" content="width=device-width,initial-scale=1.0"/>
+<title>MOSIP Admin Panel</title>
+<link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700;800&display=swap" rel="stylesheet"/>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
+<style>
+:root{--blue:#1a51a3;--sky:#01a2fd;--yellow:#fdc30d;--orange:#f48020;--red:#d44145;--green:#048654;--bg:#f0f4f9;--card:#fff;--border:#dde3ed;--text:#1e293b;--muted:#64748b;--sidebar:240px}
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+body{font-family:'Montserrat',sans-serif;background:var(--bg);color:var(--text);min-height:100vh}
+
+/* ── SETUP / LOGIN ── */
+.screen{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:var(--bg);z-index:800}
+.screen.hidden{display:none}
+.auth-card{background:var(--card);border-radius:20px;padding:44px 48px;width:460px;box-shadow:0 8px 40px rgba(26,81,163,.18)}
+.auth-logo{display:flex;align-items:center;gap:14px;margin-bottom:28px}
+.auth-logo-icon{width:48px;height:48px;background:var(--blue);border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:22px}
+.auth-logo h1{font-size:20px;font-weight:800;color:var(--blue)}
+.auth-logo p{font-size:11px;color:var(--muted);margin-top:2px}
+.form-group{margin-bottom:18px}
+.form-label{display:block;font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;margin-bottom:6px}
+.form-input{width:100%;padding:11px 14px;border:2px solid var(--border);border-radius:10px;font-family:'Montserrat',sans-serif;font-size:13px;color:var(--text);outline:none;transition:border-color .2s}
+.form-input:focus{border-color:var(--sky)}
+.form-hint{font-size:11px;color:var(--muted);margin-top:5px;line-height:1.5}
+.form-hint code{background:#e0eaf8;color:var(--blue);padding:1px 5px;border-radius:4px;font-size:10px}
+.btn{padding:11px 22px;border-radius:10px;font-family:'Montserrat',sans-serif;font-size:13px;font-weight:700;cursor:pointer;border:none;transition:all .18s;width:100%;margin-top:4px}
+.btn-blue{background:var(--blue);color:#fff}.btn-blue:hover{background:#163e82}
+.btn-sky{background:var(--sky);color:#fff}.btn-sky:hover{background:#0090e0}
+.btn-red{background:var(--red);color:#fff}.btn-red:hover{background:#b83438}
+.btn-green{background:var(--green);color:#fff}.btn-green:hover{background:#036642}
+.btn-outline{background:transparent;border:2px solid var(--border);color:var(--muted)}.btn-outline:hover{border-color:var(--sky);color:var(--sky)}
+.auth-error{background:#fff5f5;border:1px solid #fecaca;color:var(--red);padding:10px 14px;border-radius:8px;font-size:12.5px;font-weight:600;margin-bottom:14px;display:none}
+.setup-steps{margin-bottom:22px}
+.setup-step{display:flex;gap:12px;padding:11px 14px;background:#f0f4f9;border-left:4px solid var(--sky);border-radius:8px;margin-bottom:8px}
+.ss-num{width:24px;height:24px;border-radius:50%;background:var(--blue);color:#fff;font-size:11px;font-weight:700;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.ss-text{font-size:12px;color:var(--text);line-height:1.6}
+.ss-text strong{color:var(--blue)}
+.ss-text code{background:#e0eaf8;color:var(--blue);padding:1px 5px;border-radius:4px;font-size:10.5px}
+
+/* ── APP SHELL ── */
+.app{display:none;height:100vh;flex-direction:row}
+.app.visible{display:flex}
+
+/* ── SIDEBAR ── */
+.sidebar{width:var(--sidebar);background:var(--blue);display:flex;flex-direction:column;flex-shrink:0;height:100vh;position:sticky;top:0}
+.sidebar-logo{padding:22px 20px 18px;border-bottom:1px solid rgba(255,255,255,.12)}
+.sidebar-logo-row{display:flex;align-items:center;gap:10px}
+.sidebar-logo-icon{width:34px;height:34px;background:rgba(255,255,255,.18);border-radius:9px;display:flex;align-items:center;justify-content:center;font-size:17px}
+.sidebar-title{font-size:13px;font-weight:800;color:#fff;line-height:1.2}
+.sidebar-sub{font-size:10px;color:#93c5fd;margin-top:1px}
+.sidebar-user{padding:14px 20px;border-bottom:1px solid rgba(255,255,255,.12);font-size:11px;color:#93c5fd}
+.sidebar-user strong{color:#fff;display:block;font-size:12px;margin-bottom:2px}
+.nav{flex:1;padding:12px 10px;display:flex;flex-direction:column;gap:2px}
+.nav-item{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:10px;cursor:pointer;color:rgba(255,255,255,.7);font-size:13px;font-weight:600;transition:all .16s;border:none;background:transparent;width:100%;text-align:left;font-family:'Montserrat',sans-serif}
+.nav-item:hover{background:rgba(255,255,255,.12);color:#fff}
+.nav-item.active{background:var(--sky);color:#fff;box-shadow:0 4px 14px rgba(1,162,253,.35)}
+.nav-icon{font-size:16px;width:20px;text-align:center}
+.sidebar-bottom{padding:14px 10px;border-top:1px solid rgba(255,255,255,.12)}
+.btn-logout{display:flex;align-items:center;gap:8px;padding:10px 12px;border-radius:10px;cursor:pointer;color:rgba(255,255,255,.65);font-size:12px;font-weight:600;border:none;background:transparent;width:100%;font-family:'Montserrat',sans-serif;transition:all .16s}
+.btn-logout:hover{background:rgba(255,255,255,.1);color:#fff}
+
+/* ── MAIN ── */
+.main{flex:1;overflow-y:auto;display:flex;flex-direction:column}
+.page-header{padding:22px 28px 0;display:flex;align-items:center;justify-content:space-between;margin-bottom:22px}
+.page-title{font-size:20px;font-weight:800;color:var(--text)}
+.page-sub{font-size:12px;color:var(--muted);margin-top:3px}
+.page-content{padding:0 28px 36px;flex:1}
+
+/* ── CARDS ── */
+.card{background:var(--card);border:1px solid var(--border);border-radius:14px;overflow:hidden;box-shadow:0 1px 6px rgba(26,81,163,.07)}
+.card-head{padding:16px 20px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between}
+.card-head-left{font-size:13px;font-weight:700;color:var(--text)}
+.card+.card{margin-top:16px}
+
+/* ── DATA SECTION ── */
+.cat-tabs{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:18px}
+.cat-tab{padding:8px 16px;border-radius:8px;border:2px solid var(--border);background:var(--card);font-family:'Montserrat',sans-serif;font-size:12px;font-weight:600;color:var(--muted);cursor:pointer;transition:all .16s}
+.cat-tab:hover{border-color:var(--sky);color:var(--sky)}
+.cat-tab.active{color:#fff;border-color:transparent}
+.save-bar{display:none;align-items:center;gap:12px;padding:12px 16px;background:#fffbeb;border:1px solid #fde68a;border-radius:10px;margin-bottom:14px;font-size:12.5px;font-weight:600;color:#92400e}
+.save-bar.show{display:flex}
+.save-bar-btns{margin-left:auto;display:flex;gap:8px}
+.btn-sm{padding:6px 14px;border-radius:7px;font-family:'Montserrat',sans-serif;font-size:12px;font-weight:700;cursor:pointer;border:none;transition:all .16s}
+.btn-sm-blue{background:var(--blue);color:#fff}.btn-sm-blue:hover{background:#163e82}
+.btn-sm-outline{background:transparent;border:1.5px solid var(--border);color:var(--muted)}.btn-sm-outline:hover{border-color:var(--red);color:var(--red)}
+.btn-sm-green{background:var(--green);color:#fff}
+.btn-sm-red{background:var(--red);color:#fff}
+
+/* ── TABLE ── */
+.tbl-wrap{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th{background:#f8fafc;padding:11px 14px;text-align:left;font-size:10.5px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;border-bottom:2px solid var(--border);white-space:nowrap}
+td{padding:10px 14px;border-bottom:1px solid #f1f5f9;vertical-align:middle}
+tr:last-child td{border-bottom:none}
+tr:hover td{background:#f8fafc}
+.cell-input{width:100%;padding:6px 10px;border:1.5px solid var(--border);border-radius:7px;font-family:'Montserrat',sans-serif;font-size:12px;font-weight:600;color:var(--text);outline:none;transition:all .16s;background:#fff;min-width:120px}
+.cell-input:focus{border-color:var(--sky);box-shadow:0 0 0 3px rgba(1,162,253,.12)}
+.cell-input.dirty{border-color:var(--yellow);background:#fffbeb}
+.flag-name{display:flex;align-items:center;gap:8px;font-weight:600}
+.flag{font-size:18px}
+.badge{display:inline-flex;align-items:center;padding:3px 10px;border-radius:12px;font-size:11px;font-weight:700}
+.badge-active{background:#dcfce7;color:var(--green)}.badge-inactive{background:#fee2e2;color:var(--red)}
+.actions{display:flex;gap:6px}
+.icon-btn{width:30px;height:30px;border-radius:7px;border:none;cursor:pointer;display:flex;align-items:center;justify-content:center;font-size:14px;transition:all .16s}
+.icon-btn-edit{background:#eff6ff;color:var(--blue)}.icon-btn-edit:hover{background:var(--blue);color:#fff}
+.icon-btn-del{background:#fff5f5;color:var(--red)}.icon-btn-del:hover{background:var(--red);color:#fff}
+.empty-row td{text-align:center;color:var(--muted);padding:32px;font-size:13px}
+
+/* ── MODAL ── */
+.modal-overlay{position:fixed;inset:0;background:rgba(26,81,163,.45);display:flex;align-items:center;justify-content:center;z-index:700;backdrop-filter:blur(3px)}
+.modal-overlay.hidden{display:none}
+.modal-box{background:var(--card);border-radius:18px;padding:32px 36px;max-width:480px;width:92%;box-shadow:0 16px 50px rgba(26,81,163,.22)}
+.modal-title{font-size:17px;font-weight:800;color:var(--text);margin-bottom:20px;display:flex;align-items:center;gap:8px}
+.modal-actions{display:flex;gap:10px;margin-top:22px}
+.modal-actions .btn{margin-top:0;flex:1}
+.color-picker-row{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px}
+.color-swatch{width:28px;height:28px;border-radius:50%;cursor:pointer;border:3px solid transparent;transition:all .16s;flex-shrink:0}
+.color-swatch.selected{border-color:var(--text);transform:scale(1.15)}
+
+/* ── TOAST ── */
+.toast-container{position:fixed;top:20px;right:20px;z-index:1000;display:flex;flex-direction:column;gap:8px}
+.toast{padding:12px 18px;border-radius:10px;font-size:12.5px;font-weight:600;display:flex;align-items:center;gap:8px;box-shadow:0 4px 20px rgba(0,0,0,.15);animation:toastIn .3s ease}
+.toast-success{background:#dcfce7;color:#166534;border:1px solid #bbf7d0}
+.toast-error{background:#fee2e2;color:#991b1b;border:1px solid #fecaca}
+.toast-info{background:#eff6ff;color:var(--blue);border:1px solid #bfdbfe}
+@keyframes toastIn{from{opacity:0;transform:translateX(20px)}to{opacity:1;transform:translateX(0)}}
+
+/* ── PERIOD SELECTOR IN DATA ── */
+.period-toolbar{display:flex;align-items:center;gap:12px;margin-bottom:16px;flex-wrap:wrap}
+.period-select{padding:8px 14px;border:2px solid var(--border);border-radius:9px;font-family:'Montserrat',sans-serif;font-size:13px;font-weight:600;color:var(--text);background:var(--card);outline:none;cursor:pointer}
+.period-select:focus{border-color:var(--sky)}
+
+/* ── LOADING ── */
+.spinner{display:inline-block;width:18px;height:18px;border:2.5px solid rgba(26,81,163,.2);border-top-color:var(--blue);border-radius:50%;animation:spin .7s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.loading-overlay{display:flex;align-items:center;justify-content:center;padding:60px;color:var(--muted);gap:12px;font-size:13px}
+
+/* ── STAT CHIPS ── */
+.stat-row{display:flex;gap:12px;flex-wrap:wrap;margin-bottom:18px}
+.stat-chip{background:var(--card);border:1px solid var(--border);border-radius:10px;padding:12px 18px;display:flex;flex-direction:column;min-width:120px;box-shadow:0 1px 4px rgba(26,81,163,.06)}
+.stat-chip-val{font-size:22px;font-weight:800;color:var(--blue)}
+.stat-chip-label{font-size:11px;color:var(--muted);font-weight:600;margin-top:3px}
+</style>
+</head>
+<body>
+
+<!-- ══ SETUP SCREEN ══ -->
+<div class="screen" id="screen-setup">
+<div class="auth-card" style="width:520px">
+  <div class="auth-logo">
+    <div class="auth-logo-icon">🌍</div>
+    <div><h1>MOSIP Admin Setup</h1><p>Connect your Supabase backend</p></div>
+  </div>
+  <div class="setup-steps">
+    <div class="setup-step"><div class="ss-num">1</div><div class="ss-text">Go to <a href="https://supabase.com" target="_blank" style="color:var(--blue)">supabase.com</a> → Create a free project</div></div>
+    <div class="setup-step"><div class="ss-num">2</div><div class="ss-text">Open <strong>SQL Editor</strong> → paste &amp; run <code>supabase_setup.sql</code></div></div>
+    <div class="setup-step"><div class="ss-num">3</div><div class="ss-text">Go to <strong>Authentication → Users → Add user</strong> to create your admin login</div></div>
+    <div class="setup-step"><div class="ss-num">4</div><div class="ss-text">Find your keys at <strong>Project Settings → API</strong> → paste below</div></div>
+  </div>
+  <div class="form-group">
+    <label class="form-label">Supabase Project URL</label>
+    <input class="form-input" id="setup-url" type="url" placeholder="https://xxxxxxxxxxxx.supabase.co"/>
+    <div class="form-hint">Found in Project Settings → API → Project URL</div>
+  </div>
+  <div class="form-group">
+    <label class="form-label">Anon / Public Key</label>
+    <input class="form-input" id="setup-key" type="text" placeholder="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."/>
+    <div class="form-hint">Found in Project Settings → API → <code>anon public</code> key</div>
+  </div>
+  <div class="auth-error" id="setup-error"></div>
+  <button class="btn btn-blue" id="btn-setup-save">Save &amp; Continue →</button>
+</div>
+</div>
+
+<!-- ══ LOGIN SCREEN ══ -->
+<div class="screen hidden" id="screen-login">
+<div class="auth-card">
+  <div class="auth-logo">
+    <div class="auth-logo-icon">🔐</div>
+    <div><h1>Admin Login</h1><p>MOSIP Registration Tracker</p></div>
+  </div>
+  <div class="auth-error" id="login-error"></div>
+  <div class="form-group">
+    <label class="form-label">Email</label>
+    <input class="form-input" id="login-email" type="email" placeholder="admin@example.com"/>
+  </div>
+  <div class="form-group">
+    <label class="form-label">Password</label>
+    <input class="form-input" id="login-password" type="password" placeholder="••••••••"/>
+  </div>
+  <button class="btn btn-blue" id="btn-login">Sign In</button>
+  <button class="btn btn-outline" id="btn-change-setup" style="margin-top:10px">Change Supabase settings</button>
+</div>
+</div>
+
+<!-- ══ APP ══ -->
+<div class="app" id="app">
+
+  <!-- SIDEBAR -->
+  <aside class="sidebar">
+    <div class="sidebar-logo">
+      <div class="sidebar-logo-row">
+        <div class="sidebar-logo-icon">🌍</div>
+        <div><div class="sidebar-title">MOSIP Admin</div><div class="sidebar-sub">Registration Tracker</div></div>
+      </div>
+    </div>
+    <div class="sidebar-user"><strong id="user-email">admin@example.com</strong>Administrator</div>
+    <nav class="nav">
+      <button class="nav-item active" data-section="data"><span class="nav-icon">📊</span> Data Entry</button>
+      <button class="nav-item" data-section="categories"><span class="nav-icon">🏷️</span> Categories</button>
+      <button class="nav-item" data-section="countries"><span class="nav-icon">🌍</span> Countries</button>
+      <button class="nav-item" data-section="periods"><span class="nav-icon">📅</span> Periods</button>
+    </nav>
+    <div class="sidebar-bottom">
+      <a href="index.html" target="_blank" style="display:flex;align-items:center;gap:8px;padding:9px 12px;color:rgba(255,255,255,.6);font-size:12px;font-weight:600;text-decoration:none;border-radius:9px;margin-bottom:4px;transition:all .16s" onmouseover="this.style.background='rgba(255,255,255,.1)'" onmouseout="this.style.background=''">
+        <span>🔗</span> View Dashboard
+      </a>
+      <button class="btn-logout" id="btn-logout">⎋ Sign Out</button>
+    </div>
+  </aside>
+
+  <!-- MAIN -->
+  <main class="main">
+
+    <!-- DATA SECTION -->
+    <section id="section-data" class="page-content" style="padding-top:22px">
+      <div class="page-header" style="padding:0 0 18px">
+        <div><div class="page-title">Data Entry</div><div class="page-sub">Edit registration figures by category and period</div></div>
+      </div>
+      <div class="cat-tabs" id="cat-tabs"></div>
+      <div class="save-bar" id="save-bar">
+        ✏️ You have unsaved changes
+        <div class="save-bar-btns">
+          <button class="btn-sm btn-sm-outline" id="btn-discard">Discard</button>
+          <button class="btn-sm btn-sm-blue" id="btn-save-all">💾 Save All</button>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-head">
+          <div class="card-head-left">
+            <span id="data-card-title">Select a category</span>
+          </div>
+          <div style="display:flex;gap:10px;align-items:center">
+            <select class="period-select" id="period-select"><option>Loading…</option></select>
+            <button class="btn-sm btn-sm-green" id="btn-add-period">+ Add Period</button>
+          </div>
+        </div>
+        <div class="tbl-wrap" id="data-table-wrap">
+          <div class="loading-overlay"><div class="spinner"></div> Loading…</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- CATEGORIES SECTION -->
+    <section id="section-categories" class="page-content" style="padding-top:22px;display:none">
+      <div class="page-header" style="padding:0 0 18px">
+        <div><div class="page-title">Categories</div><div class="page-sub">Manage metric categories (UIN, Cards, etc.)</div></div>
+        <button class="btn btn-blue" style="width:auto;padding:9px 20px" id="btn-add-cat">+ Add Category</button>
+      </div>
+      <div class="stat-row" id="cat-stats"></div>
+      <div class="card">
+        <div class="tbl-wrap">
+          <table><thead><tr><th>Icon</th><th>Name</th><th>Description</th><th>Color</th><th>Status</th><th>Actions</th></tr></thead>
+          <tbody id="cat-table-body"><tr class="empty-row"><td colspan="6"><div class="spinner"></div></td></tr></tbody></table>
+        </div>
+      </div>
+    </section>
+
+    <!-- COUNTRIES SECTION -->
+    <section id="section-countries" class="page-content" style="padding-top:22px;display:none">
+      <div class="page-header" style="padding:0 0 18px">
+        <div><div class="page-title">Countries</div><div class="page-sub">Manage MOSIP member countries</div></div>
+        <button class="btn btn-blue" style="width:auto;padding:9px 20px" id="btn-add-country">+ Add Country</button>
+      </div>
+      <div class="stat-row" id="country-stats"></div>
+      <div class="card">
+        <div class="tbl-wrap">
+          <table><thead><tr><th>Flag</th><th>Country</th><th>ISO Code</th><th>Order</th><th>Status</th><th>Actions</th></tr></thead>
+          <tbody id="country-table-body"><tr class="empty-row"><td colspan="6"><div class="spinner"></div></td></tr></tbody></table>
+        </div>
+      </div>
+    </section>
+
+    <!-- PERIODS SECTION -->
+    <section id="section-periods" class="page-content" style="padding-top:22px;display:none">
+      <div class="page-header" style="padding:0 0 18px">
+        <div><div class="page-title">Periods</div><div class="page-sub">Manage reporting periods (months)</div></div>
+        <button class="btn btn-blue" style="width:auto;padding:9px 20px" id="btn-add-period-main">+ Add Period</button>
+      </div>
+      <div class="card">
+        <div class="tbl-wrap">
+          <table><thead><tr><th>Label</th><th>Sort Order</th><th>Created</th><th>Actions</th></tr></thead>
+          <tbody id="period-table-body"><tr class="empty-row"><td colspan="4"><div class="spinner"></div></td></tr></tbody></table>
+        </div>
+      </div>
+    </section>
+
+  </main>
+</div>
+
+<!-- ══ MODAL ══ -->
+<div class="modal-overlay hidden" id="modal">
+  <div class="modal-box">
+    <div class="modal-title" id="modal-title">Add Item</div>
+    <div id="modal-body"></div>
+    <div class="modal-actions" id="modal-actions"></div>
+  </div>
+</div>
+
+<!-- ══ TOAST CONTAINER ══ -->
+<div class="toast-container" id="toast-container"></div>
+
+<script>
+// ════════════════════════════════════════════
+// CONFIG & STATE
+// ════════════════════════════════════════════
+const MOSIP_COLORS = ['#1a51a3','#01a2fd','#fdc30d','#f48020','#d44145','#048654'];
+let SB = null;
+const DB = { countries:[], categories:[], periods:[], data:[] };
+let UI = { section:'data', catId:null, dirty:{} };
+
+// ════════════════════════════════════════════
+// INIT SUPABASE
+// ════════════════════════════════════════════
+function initSB(url, key) {
+  const { createClient } = supabase;
+  SB = createClient(url, key);
+}
+
+// ════════════════════════════════════════════
+// SETUP SCREEN
+// ════════════════════════════════════════════
+document.getElementById('btn-setup-save').addEventListener('click', async () => {
+  const url = document.getElementById('setup-url').value.trim();
+  const key = document.getElementById('setup-key').value.trim();
+  if (!url || !key) { showSetupError('Please fill in both fields'); return; }
+  try {
+    initSB(url, key);
+    const { error } = await SB.from('countries').select('id').limit(1);
+    if (error) throw error;
+    localStorage.setItem('mosip_sb_url', url);
+    localStorage.setItem('mosip_sb_key', key);
+    document.getElementById('screen-setup').classList.add('hidden');
+    document.getElementById('screen-login').classList.remove('hidden');
+  } catch(e) { showSetupError('Connection failed: ' + e.message); }
+});
+
+function showSetupError(msg) {
+  const el = document.getElementById('setup-error');
+  el.textContent = msg; el.style.display = 'block';
+}
+
+document.getElementById('btn-change-setup').addEventListener('click', () => {
+  document.getElementById('screen-login').classList.add('hidden');
+  document.getElementById('screen-setup').classList.remove('hidden');
+});
+
+// ════════════════════════════════════════════
+// AUTH
+// ════════════════════════════════════════════
+document.getElementById('btn-login').addEventListener('click', login);
+document.getElementById('login-password').addEventListener('keydown', e => { if (e.key==='Enter') login(); });
+
+async function login() {
+  const email = document.getElementById('login-email').value.trim();
+  const pass  = document.getElementById('login-password').value;
+  const errEl = document.getElementById('login-error');
+  errEl.style.display = 'none';
+  const btn = document.getElementById('btn-login');
+  btn.textContent = 'Signing in…'; btn.disabled = true;
+  try {
+    const { data, error } = await SB.auth.signInWithPassword({ email, password: pass });
+    if (error) throw error;
+    document.getElementById('screen-login').classList.add('hidden');
+    document.getElementById('user-email').textContent = data.user.email;
+    document.getElementById('app').classList.add('visible');
+    await loadAll();
+    navigate('data');
+  } catch(e) {
+    errEl.textContent = e.message; errEl.style.display = 'block';
+  } finally { btn.textContent = 'Sign In'; btn.disabled = false; }
+}
+
+document.getElementById('btn-logout').addEventListener('click', async () => {
+  await SB.auth.signOut();
+  document.getElementById('app').classList.remove('visible');
+  document.getElementById('screen-login').classList.remove('hidden');
+  document.getElementById('login-password').value = '';
+});
+
+// ════════════════════════════════════════════
+// DATA LOADING
+// ════════════════════════════════════════════
+async function loadAll() {
+  const [c, cat, p] = await Promise.all([
+    SB.from('countries').select('*').order('display_order'),
+    SB.from('categories').select('*').order('display_order'),
+    SB.from('periods').select('*').order('period_order'),
+  ]);
+  DB.countries  = c.data   || [];
+  DB.categories = cat.data || [];
+  DB.periods    = p.data   || [];
+}
+
+async function loadDataForCatPeriod(catId, periodId) {
+  const { data, error } = await SB.from('registration_data')
+    .select('*').eq('category_id', catId).eq('period_id', periodId);
+  if (error) { toast('Failed to load data: ' + error.message, 'error'); return []; }
+  return data || [];
+}
+
+// ════════════════════════════════════════════
+// NAVIGATION
+// ════════════════════════════════════════════
+document.querySelectorAll('.nav-item').forEach(btn => {
+  btn.addEventListener('click', () => navigate(btn.dataset.section));
+});
+
+function navigate(section) {
+  UI.section = section;
+  document.querySelectorAll('.nav-item').forEach(b => b.classList.toggle('active', b.dataset.section===section));
+  document.querySelectorAll('.main section').forEach(s => s.style.display = s.id === 'section-'+section ? '' : 'none');
+  if (section === 'data')       renderDataSection();
+  if (section === 'categories') renderCategoriesSection();
+  if (section === 'countries')  renderCountriesSection();
+  if (section === 'periods')    renderPeriodsSection();
+}
+
+// ════════════════════════════════════════════
+// DATA SECTION
+// ════════════════════════════════════════════
+function renderCatTabs() {
+  const wrap = document.getElementById('cat-tabs');
+  wrap.innerHTML = '';
+  DB.categories.forEach(cat => {
+    const btn = document.createElement('button');
+    btn.className = 'cat-tab' + (UI.catId===cat.id?' active':'');
+    if (UI.catId===cat.id) btn.style.background = cat.color;
+    btn.innerHTML = cat.icon + ' ' + cat.name;
+    btn.addEventListener('click', () => { UI.catId=cat.id; renderCatTabs(); loadDataTable(); });
+    wrap.appendChild(btn);
+  });
+}
+
+function populatePeriodSelect() {
+  const sel = document.getElementById('period-select');
+  const cur = sel.value;
+  sel.innerHTML = DB.periods.map(p => `<option value="${p.id}">${p.label}</option>`).join('');
+  if (cur && DB.periods.find(p=>p.id===cur)) sel.value = cur;
+  else if (DB.periods.length) sel.value = DB.periods[DB.periods.length-1].id;
+}
+
+document.getElementById('period-select').addEventListener('change', loadDataTable);
+
+async function renderDataSection() {
+  if (!UI.catId && DB.categories.length) UI.catId = DB.categories[0].id;
+  renderCatTabs();
+  populatePeriodSelect();
+  await loadDataTable();
+}
+
+async function loadDataTable() {
+  const catId = UI.catId;
+  const periodId = document.getElementById('period-select').value;
+  if (!catId || !periodId) return;
+
+  const cat = DB.categories.find(c=>c.id===catId);
+  const period = DB.periods.find(p=>p.id===periodId);
+  document.getElementById('data-card-title').textContent = (cat?.icon||'') + ' ' + (cat?.name||'') + ' — ' + (period?.label||'');
+
+  const wrap = document.getElementById('data-table-wrap');
+  wrap.innerHTML = '<div class="loading-overlay"><div class="spinner"></div> Loading…</div>';
+  UI.dirty = {};
+  updateSaveBar();
+
+  const rows = await loadDataForCatPeriod(catId, periodId);
+  const valueMap = {};
+  rows.forEach(r => { valueMap[r.country_id] = r; });
+
+  let html = `<table><thead><tr><th>Country</th><th>Value</th><th>Notes</th></tr></thead><tbody>`;
+  DB.countries.forEach(country => {
+    const rec = valueMap[country.id];
+    const val = rec ? rec.value : '';
+    const notes = rec ? (rec.notes||'') : '';
+    html += `<tr>
+      <td><div class="flag-name"><span class="flag">${country.flag||'🌐'}</span>${country.name}</div></td>
+      <td><input class="cell-input" type="number" data-cid="${country.id}" data-field="value" value="${val}" placeholder="0"/></td>
+      <td><input class="cell-input" type="text" data-cid="${country.id}" data-field="notes" value="${notes}" placeholder="Optional notes" style="min-width:180px"/></td>
+    </tr>`;
+  });
+  html += `</tbody></table>`;
+  wrap.innerHTML = html;
+
+  wrap.querySelectorAll('.cell-input').forEach(inp => {
+    inp.addEventListener('input', () => {
+      const cid = inp.dataset.cid;
+      if (!UI.dirty[cid]) UI.dirty[cid] = {};
+      UI.dirty[cid][inp.dataset.field] = inp.value;
+      inp.classList.add('dirty');
+      updateSaveBar();
+    });
+  });
+}
+
+function updateSaveBar() {
+  const bar = document.getElementById('save-bar');
+  bar.className = 'save-bar' + (Object.keys(UI.dirty).length ? ' show' : '');
+}
+
+document.getElementById('btn-discard').addEventListener('click', loadDataTable);
+
+document.getElementById('btn-save-all').addEventListener('click', async () => {
+  const catId = UI.catId;
+  const periodId = document.getElementById('period-select').value;
+  const btn = document.getElementById('btn-save-all');
+  btn.textContent = 'Saving…'; btn.disabled = true;
+
+  const allInputs = document.querySelectorAll('#data-table-wrap .cell-input');
+  const byCountry = {};
+  allInputs.forEach(inp => {
+    const cid = inp.dataset.cid;
+    if (!byCountry[cid]) byCountry[cid] = {};
+    byCountry[cid][inp.dataset.field] = inp.value;
+  });
+
+  const upserts = Object.entries(byCountry).map(([cid, fields]) => ({
+    country_id: cid, category_id: catId, period_id: periodId,
+    value: parseInt(fields.value)||0,
+    notes: fields.notes||''
+  }));
+
+  const { error } = await SB.from('registration_data').upsert(upserts, { onConflict: 'country_id,category_id,period_id' });
+  if (error) { toast('Save failed: ' + error.message, 'error'); }
+  else { toast('Data saved successfully!', 'success'); UI.dirty = {}; updateSaveBar(); document.querySelectorAll('.cell-input.dirty').forEach(i=>i.classList.remove('dirty')); }
+  btn.textContent = '💾 Save All'; btn.disabled = false;
+});
+
+// ════════════════════════════════════════════
+// ADD PERIOD (from data toolbar)
+// ════════════════════════════════════════════
+function openAddPeriodModal(onSave) {
+  const maxOrder = DB.periods.reduce((m,p)=>Math.max(m,p.period_order),0);
+  showModal('📅 Add Period', `
+    <div class="form-group"><label class="form-label">Period Label</label>
+      <input class="form-input" id="m-period-label" placeholder="e.g. July 2026"/>
+    </div>
+    <div class="form-group"><label class="form-label">Sort Order</label>
+      <input class="form-input" id="m-period-order" type="number" value="${maxOrder+1}"/>
+      <div class="form-hint">Higher number = later period</div>
+    </div>`,
+    [{text:'Cancel', cls:'btn-outline', action: hideModal},
+     {text:'Add Period', cls:'btn-blue', action: async ()=>{
+       const label = document.getElementById('m-period-label').value.trim();
+       const order = parseInt(document.getElementById('m-period-order').value)||0;
+       if (!label) { toast('Label is required','error'); return; }
+       const { error } = await SB.from('periods').insert({ label, period_order: order });
+       if (error) { toast(error.message,'error'); return; }
+       toast('Period added!','success'); hideModal();
+       await loadAll(); populatePeriodSelect(); if (onSave) onSave();
+     }}]
+  );
+}
+
+document.getElementById('btn-add-period').addEventListener('click', () => openAddPeriodModal());
+
+// ════════════════════════════════════════════
+// CATEGORIES SECTION
+// ════════════════════════════════════════════
+function renderCategoriesSection() {
+  const stats = document.getElementById('cat-stats');
+  stats.innerHTML = `
+    <div class="stat-chip"><div class="stat-chip-val">${DB.categories.length}</div><div class="stat-chip-label">Total Categories</div></div>
+    <div class="stat-chip"><div class="stat-chip-val">${DB.categories.filter(c=>c.active).length}</div><div class="stat-chip-label">Active</div></div>`;
+  renderCatTable();
+}
+
+function renderCatTable() {
+  const tbody = document.getElementById('cat-table-body');
+  if (!DB.categories.length) { tbody.innerHTML = '<tr class="empty-row"><td colspan="6">No categories yet</td></tr>'; return; }
+  tbody.innerHTML = DB.categories.map(cat => `
+    <tr>
+      <td style="font-size:22px">${cat.icon||'📊'}</td>
+      <td><strong>${cat.name}</strong></td>
+      <td style="color:var(--muted)">${cat.description||'—'}</td>
+      <td><span style="display:inline-block;width:20px;height:20px;border-radius:50%;background:${cat.color};vertical-align:middle;margin-right:6px"></span>${cat.color}</td>
+      <td><span class="badge ${cat.active?'badge-active':'badge-inactive'}">${cat.active?'Active':'Inactive'}</span></td>
+      <td><div class="actions">
+        <button class="icon-btn icon-btn-edit" onclick="editCategory('${cat.id}')">✏️</button>
+        <button class="icon-btn icon-btn-del" onclick="deleteCategory('${cat.id}')">🗑️</button>
+      </div></td>
+    </tr>`).join('');
+}
+
+document.getElementById('btn-add-cat').addEventListener('click', () => openCatModal(null));
+
+function openCatModal(id) {
+  const cat = id ? DB.categories.find(c=>c.id===id) : null;
+  const title = cat ? '✏️ Edit Category' : '➕ Add Category';
+  const swatches = MOSIP_COLORS.map(c =>
+    `<div class="color-swatch${(cat?.color||MOSIP_COLORS[0])===c?' selected':''}" style="background:${c}" data-color="${c}" onclick="selectSwatch(this)"></div>`
+  ).join('');
+  showModal(title, `
+    <div class="form-group"><label class="form-label">Name</label>
+      <input class="form-input" id="m-cat-name" value="${cat?.name||''}" placeholder="e.g. UIN Registered"/></div>
+    <div class="form-group"><label class="form-label">Description</label>
+      <input class="form-input" id="m-cat-desc" value="${cat?.description||''}" placeholder="Short description"/></div>
+    <div class="form-group"><label class="form-label">Icon (emoji)</label>
+      <input class="form-input" id="m-cat-icon" value="${cat?.icon||'📊'}" placeholder="📊"/></div>
+    <div class="form-group"><label class="form-label">Colour</label>
+      <input type="hidden" id="m-cat-color" value="${cat?.color||MOSIP_COLORS[0]}"/>
+      <div class="color-picker-row">${swatches}</div></div>
+    <div class="form-group"><label class="form-label">Status</label>
+      <select class="form-input" id="m-cat-active"><option value="true" ${cat?.active!==false?'selected':''}>Active</option><option value="false" ${cat?.active===false?'selected':''}>Inactive</option></select></div>`,
+    [{text:'Cancel',cls:'btn-outline',action:hideModal},
+     {text: cat?'Save Changes':'Add Category', cls:'btn-blue', action: async()=>{
+       const payload = { name:document.getElementById('m-cat-name').value.trim(), description:document.getElementById('m-cat-desc').value.trim(), icon:document.getElementById('m-cat-icon').value.trim(), color:document.getElementById('m-cat-color').value, active:document.getElementById('m-cat-active').value==='true' };
+       if (!payload.name) { toast('Name required','error'); return; }
+       const { error } = cat ? await SB.from('categories').update(payload).eq('id',id) : await SB.from('categories').insert(payload);
+       if (error) { toast(error.message,'error'); return; }
+       toast(cat?'Category updated!':'Category added!','success'); hideModal();
+       await loadAll(); renderCategoriesSection();
+     }}]
+  );
+}
+
+window.editCategory = (id) => openCatModal(id);
+window.deleteCategory = async (id) => {
+  const cat = DB.categories.find(c=>c.id===id);
+  if (!confirm(`Delete category "${cat?.name}"? This will also delete all associated data.`)) return;
+  const { error } = await SB.from('categories').delete().eq('id',id);
+  if (error) { toast(error.message,'error'); return; }
+  toast('Category deleted','info'); await loadAll(); renderCategoriesSection();
+};
+
+function selectSwatch(el) {
+  document.querySelectorAll('.color-swatch').forEach(s=>s.classList.remove('selected'));
+  el.classList.add('selected');
+  document.getElementById('m-cat-color').value = el.dataset.color;
+}
+window.selectSwatch = selectSwatch;
+
+// ════════════════════════════════════════════
+// COUNTRIES SECTION
+// ════════════════════════════════════════════
+function renderCountriesSection() {
+  const stats = document.getElementById('country-stats');
+  stats.innerHTML = `
+    <div class="stat-chip"><div class="stat-chip-val">${DB.countries.length}</div><div class="stat-chip-label">Total Countries</div></div>
+    <div class="stat-chip"><div class="stat-chip-val">${DB.countries.filter(c=>c.active).length}</div><div class="stat-chip-label">Active</div></div>`;
+  renderCountryTable();
+}
+
+function renderCountryTable() {
+  const tbody = document.getElementById('country-table-body');
+  if (!DB.countries.length) { tbody.innerHTML = '<tr class="empty-row"><td colspan="6">No countries yet</td></tr>'; return; }
+  tbody.innerHTML = DB.countries.map(c => `
+    <tr>
+      <td style="font-size:24px">${c.flag||'🌐'}</td>
+      <td><strong>${c.name}</strong></td>
+      <td style="color:var(--muted);font-family:monospace">${c.iso_code||'—'}</td>
+      <td style="color:var(--muted)">${c.display_order}</td>
+      <td><span class="badge ${c.active?'badge-active':'badge-inactive'}">${c.active?'Active':'Inactive'}</span></td>
+      <td><div class="actions">
+        <button class="icon-btn icon-btn-edit" onclick="editCountry('${c.id}')">✏️</button>
+        <button class="icon-btn icon-btn-del" onclick="deleteCountry('${c.id}')">🗑️</button>
+      </div></td>
+    </tr>`).join('');
+}
+
+document.getElementById('btn-add-country').addEventListener('click', () => openCountryModal(null));
+
+function openCountryModal(id) {
+  const co = id ? DB.countries.find(c=>c.id===id) : null;
+  const maxOrd = DB.countries.reduce((m,c)=>Math.max(m,c.display_order),0);
+  showModal(co?'✏️ Edit Country':'➕ Add Country', `
+    <div class="form-group"><label class="form-label">Country Name</label>
+      <input class="form-input" id="m-co-name" value="${co?.name||''}" placeholder="e.g. Kenya"/></div>
+    <div class="form-group"><label class="form-label">Flag (emoji)</label>
+      <input class="form-input" id="m-co-flag" value="${co?.flag||'🌐'}" placeholder="🌐"/></div>
+    <div class="form-group"><label class="form-label">ISO Numeric Code</label>
+      <input class="form-input" id="m-co-iso" value="${co?.iso_code||''}" placeholder="e.g. 404 for Kenya"/><div class="form-hint">3-digit numeric code used for map highlighting</div></div>
+    <div class="form-group"><label class="form-label">Display Order</label>
+      <input class="form-input" id="m-co-order" type="number" value="${co?.display_order||maxOrd+1}"/></div>
+    <div class="form-group"><label class="form-label">Status</label>
+      <select class="form-input" id="m-co-active"><option value="true" ${co?.active!==false?'selected':''}>Active</option><option value="false" ${co?.active===false?'selected':''}>Inactive</option></select></div>`,
+    [{text:'Cancel',cls:'btn-outline',action:hideModal},
+     {text:co?'Save Changes':'Add Country',cls:'btn-blue',action:async()=>{
+       const payload = { name:document.getElementById('m-co-name').value.trim(), flag:document.getElementById('m-co-flag').value.trim(), iso_code:document.getElementById('m-co-iso').value.trim(), display_order:parseInt(document.getElementById('m-co-order').value)||0, active:document.getElementById('m-co-active').value==='true' };
+       if (!payload.name) { toast('Name required','error'); return; }
+       const { error } = co ? await SB.from('countries').update(payload).eq('id',id) : await SB.from('countries').insert(payload);
+       if (error) { toast(error.message,'error'); return; }
+       toast(co?'Country updated!':'Country added!','success'); hideModal();
+       await loadAll(); renderCountriesSection();
+     }}]
+  );
+}
+window.editCountry = (id) => openCountryModal(id);
+window.deleteCountry = async (id) => {
+  const co = DB.countries.find(c=>c.id===id);
+  if (!confirm(`Delete "${co?.name}"? This will remove all data for this country.`)) return;
+  const { error } = await SB.from('countries').delete().eq('id',id);
+  if (error) { toast(error.message,'error'); return; }
+  toast('Country deleted','info'); await loadAll(); renderCountriesSection();
+};
+
+// ════════════════════════════════════════════
+// PERIODS SECTION
+// ════════════════════════════════════════════
+function renderPeriodsSection() {
+  const tbody = document.getElementById('period-table-body');
+  if (!DB.periods.length) { tbody.innerHTML = '<tr class="empty-row"><td colspan="4">No periods yet</td></tr>'; return; }
+  tbody.innerHTML = DB.periods.map(p=>`
+    <tr>
+      <td><strong>${p.label}</strong></td>
+      <td style="color:var(--muted)">${p.period_order}</td>
+      <td style="color:var(--muted)">${new Date(p.created_at).toLocaleDateString()}</td>
+      <td><div class="actions">
+        <button class="icon-btn icon-btn-edit" onclick="editPeriod('${p.id}')">✏️</button>
+        <button class="icon-btn icon-btn-del" onclick="deletePeriod('${p.id}')">🗑️</button>
+      </div></td>
+    </tr>`).join('');
+}
+
+document.getElementById('btn-add-period-main').addEventListener('click', () =>
+  openAddPeriodModal(async()=>{ await loadAll(); renderPeriodsSection(); })
+);
+
+window.editPeriod = (id) => {
+  const p = DB.periods.find(x=>x.id===id);
+  showModal('✏️ Edit Period', `
+    <div class="form-group"><label class="form-label">Label</label>
+      <input class="form-input" id="m-p-label" value="${p.label}"/></div>
+    <div class="form-group"><label class="form-label">Sort Order</label>
+      <input class="form-input" id="m-p-order" type="number" value="${p.period_order}"/></div>`,
+    [{text:'Cancel',cls:'btn-outline',action:hideModal},
+     {text:'Save',cls:'btn-blue',action:async()=>{
+       const { error } = await SB.from('periods').update({ label:document.getElementById('m-p-label').value.trim(), period_order:parseInt(document.getElementById('m-p-order').value)||0 }).eq('id',id);
+       if (error) { toast(error.message,'error'); return; }
+       toast('Period updated!','success'); hideModal(); await loadAll(); renderPeriodsSection();
+     }}]
+  );
+};
+window.deletePeriod = async (id) => {
+  const p = DB.periods.find(x=>x.id===id);
+  if (!confirm(`Delete period "${p?.label}"? All data for this period will be removed.`)) return;
+  const { error } = await SB.from('periods').delete().eq('id',id);
+  if (error) { toast(error.message,'error'); return; }
+  toast('Period deleted','info'); await loadAll(); renderPeriodsSection();
+};
+
+// ════════════════════════════════════════════
+// MODAL HELPER
+// ════════════════════════════════════════════
+function showModal(title, bodyHtml, actions) {
+  document.getElementById('modal-title').innerHTML = title;
+  document.getElementById('modal-body').innerHTML = bodyHtml;
+  const actEl = document.getElementById('modal-actions');
+  actEl.innerHTML = '';
+  actions.forEach(a => {
+    const btn = document.createElement('button');
+    btn.className = 'btn ' + a.cls;
+    btn.textContent = a.text;
+    btn.addEventListener('click', a.action);
+    actEl.appendChild(btn);
+  });
+  document.getElementById('modal').classList.remove('hidden');
+}
+function hideModal() { document.getElementById('modal').classList.add('hidden'); }
+document.getElementById('modal').addEventListener('click', e => { if(e.target===document.getElementById('modal')) hideModal(); });
+
+// ════════════════════════════════════════════
+// TOAST
+// ════════════════════════════════════════════
+function toast(msg, type='success') {
+  const el = document.createElement('div');
+  el.className = 'toast toast-'+type;
+  el.innerHTML = (type==='success'?'✓':type==='error'?'✕':'ℹ') + ' ' + msg;
+  document.getElementById('toast-container').appendChild(el);
+  setTimeout(()=>el.remove(), 4000);
+}
+
+// ════════════════════════════════════════════
+// INIT
+// ════════════════════════════════════════════
+(async function init() {
+  const url = localStorage.getItem('mosip_sb_url');
+  const key = localStorage.getItem('mosip_sb_key');
+  if (url && key) {
+    document.getElementById('setup-url').value = url;
+    document.getElementById('setup-key').value = key;
+    initSB(url, key);
+    const { data } = await SB.auth.getSession();
+    if (data?.session) {
+      document.getElementById('screen-setup').classList.add('hidden');
+      document.getElementById('user-email').textContent = data.session.user.email;
+      document.getElementById('app').classList.add('visible');
+      await loadAll();
+      navigate('data');
+    } else {
+      document.getElementById('screen-setup').classList.add('hidden');
+      document.getElementById('screen-login').classList.remove('hidden');
+    }
+  }
+  // else: setup screen is shown by default
+})();
+</script>
+</body>
+</html>
